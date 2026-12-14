@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { RefreshCw, Usb } from 'lucide-react';
 import { type SerialPort } from '../App';
 
 interface ConnectionPanelProps {
@@ -9,34 +10,37 @@ interface ConnectionPanelProps {
   onRefreshPorts: () => void;
 }
 
+const SELECT_CLASS =
+  'w-full rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-sm text-slate-800 transition-colors focus:border-emerald-400 focus:bg-white focus:outline-none disabled:opacity-50';
+
 export default function ConnectionPanel({ ports, isCollecting, onConnect, onDisconnect, onRefreshPorts }: ConnectionPanelProps) {
   const [selectedPort, setSelectedPort] = useState('');
   const [baudRate, setBaudRate] = useState(9600);
 
   return (
-    <div className="mb-8 p-5 bg-white rounded-xl border border-slate-200 shadow-sm slide-up">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-semibold text-slate-800">Serial Connection</h3>
+    <section className="card mb-5 p-5">
+      <div className="mb-4 flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
+          <Usb size={15} className="text-slate-400" />
+          Serial connection
+        </h3>
         <button
           onClick={onRefreshPorts}
-          className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1 transition-colors"
+          className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 transition-colors hover:text-emerald-700"
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="23 4 23 10 17 10"/>
-            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-          </svg>
+          <RefreshCw size={13} />
           Refresh ports
         </button>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row">
         <div className="flex-1">
-          <label className="block text-xs font-medium text-slate-500 mb-1.5">Serial Port</label>
+          <label className="mb-1.5 block text-[11px] font-medium text-slate-500">Serial port</label>
           <select
             value={selectedPort}
             onChange={(e) => setSelectedPort(e.target.value)}
             disabled={isCollecting}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 disabled:opacity-50"
+            className={SELECT_CLASS}
           >
             <option value="">Select a port...</option>
             {ports.map((port) => (
@@ -48,12 +52,12 @@ export default function ConnectionPanel({ ports, isCollecting, onConnect, onDisc
         </div>
 
         <div className="w-full sm:w-32">
-          <label className="block text-xs font-medium text-slate-500 mb-1.5">Baud Rate</label>
+          <label className="mb-1.5 block text-[11px] font-medium text-slate-500">Baud rate</label>
           <select
             value={baudRate}
             onChange={(e) => setBaudRate(parseInt(e.target.value))}
             disabled={isCollecting}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 disabled:opacity-50"
+            className={SELECT_CLASS}
           >
             <option value={9600}>9600</option>
             <option value={19200}>19200</option>
@@ -69,14 +73,14 @@ export default function ConnectionPanel({ ports, isCollecting, onConnect, onDisc
             <button
               onClick={() => selectedPort && onConnect(selectedPort, baudRate)}
               disabled={!selectedPort}
-              className="px-5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-medium text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Connect
             </button>
           ) : (
             <button
               onClick={onDisconnect}
-              className="px-5 py-2 rounded-lg bg-rose-600 text-white text-sm font-medium hover:bg-rose-700 transition-colors"
+              className="rounded-lg bg-rose-600 px-5 py-2 text-sm font-medium text-white shadow-sm shadow-rose-600/20 transition-colors hover:bg-rose-700"
             >
               Disconnect
             </button>
@@ -85,10 +89,10 @@ export default function ConnectionPanel({ ports, isCollecting, onConnect, onDisc
       </div>
 
       {ports.length === 0 && (
-        <p className="mt-3 text-xs text-slate-400">
+        <p className="mt-3 text-[11px] text-slate-500">
           No serial ports detected. Make sure your Arduino is connected via USB.
         </p>
       )}
-    </div>
+    </section>
   );
 }

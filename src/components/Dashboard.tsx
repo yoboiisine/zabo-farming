@@ -1,7 +1,9 @@
+import { Activity, Clock, Cpu, Signal } from 'lucide-react';
 import { type SensorReading, type OperatingMode } from '../App';
 import MoistureGauge from './MoistureGauge';
 import MoistureChart from './MoistureChart';
 import StatusCard from './StatusCard';
+import { OPTIMAL_MAX, OPTIMAL_MIN } from '../lib/moisture';
 
 interface DashboardProps {
   reading: SensorReading | null;
@@ -9,12 +11,6 @@ interface DashboardProps {
   mode: OperatingMode;
   isCollecting: boolean;
   connected: boolean;
-}
-
-function getMoistureStatus(moisture: number): { label: string; color: string; bgColor: string } {
-  if (moisture < 30) return { label: 'Dry', color: 'text-amber-600', bgColor: 'bg-amber-50 border-amber-200' };
-  if (moisture < 70) return { label: 'Moderate', color: 'text-emerald-600', bgColor: 'bg-emerald-50 border-emerald-200' };
-  return { label: 'Wet', color: 'text-sky-600', bgColor: 'bg-sky-50 border-sky-200' };
 }
 
 function getModeLabel(mode: OperatingMode): string {
@@ -29,98 +25,93 @@ function formatTime(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+/** Min / avg / max across the readings currently on screen. */
+function getWindowRange(readings: SensorReading[]) {
+  if (readings.length === 0) return null;
+  const values = readings.map((r) => r.moisture);
+  const avg = values.reduce((sum, v) => sum + v, 0) / values.length;
+  return {
+    min: String(Math.round(Math.min(...values))),
+    avg: avg.toFixed(1),
+    max: String(Math.round(Math.max(...values)))
+  };
+}
+
+function RangeStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="px-2">
+      <p className="text-[11px] font-medium text-slate-500">{label}</p>
+      <p className="mt-1 text-sm font-semibold tabular-nums text-slate-700">{value}</p>
+    </div>
+  );
+}
+
 export default function Dashboard({ reading, readings, mode, isCollecting, connected }: DashboardProps) {
-  const status = reading ? getMoistureStatus(reading.moisture) : null;
+  const range = getWindowRange(readings);
+  const isLive = isCollecting && connected;
 
   return (
-    <div className="fade-in">
-      {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column - Gauge */}
-        <div className="lg:col-span-1">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col items-center">
-            <MoistureGauge
-              value={reading?.moisture ?? 0}
-              isActive={isCollecting && connected}
-            />
-            
-            {/* Status Indicator */}
-            <div className="mt-4 w-full">
-              {status && reading ? (
-                <div className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border ${status.bgColor}`}>
-                  <div className={`w-2.5 h-2.5 rounded-full ${
-                    reading.moisture < 30 ? 'bg-amber-400' : 
-                    reading.moisture < 70 ? 'bg-emerald-400' : 'bg-sky-400'
-                  }`}></div>
-                  <span className={`text-sm font-semibold ${status.color}`}>
-                    {status.label}
-                  </span>
-                </div>
-              ) : (
-                <div className="flex items-center justify-center px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-sm text-slate-400">No data</span>
-                </div>
-              )}
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+      {/* Left column - dial */}
+      <div className="lg:col-span-1">
+        <div className="card card-hero flex h-full flex-col p-6">
+          <div className="flex flex-1 items-center justify-center py-2">
+            <MoistureGauge value={reading?.moisture ?? 0} isActive={isLive} />
+          </div>
+
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <div className="grid grid-cols-3 divide-x divide-slate-100 text-center">
+              <RangeStat label="Min" value={range ? `${range.min}%` : '—'} />
+              <RangeStat label="Avg" value={range ? `${range.avg}%` : '—'} />
+              <RangeStat label="Max" value={range ? `${range.max}%` : '—'} />
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Right Column - Chart + Info */}
-        <div className="lg:col-span-2 flex flex-col gap-6">
-          {/* Chart */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex-1">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-slate-700">Moisture Over Time</h3>
-              <span className="text-xs text-slate-400">
-                {readings.length} readings
-              </span>
-            </div>
-            <MoistureChart readings={readings} />
+      {/* Right column - trend + session tiles */}
+      <div className="flex flex-col gap-5 lg:col-span-2">
+        <div className="card flex-1 p-6">
+          <div className="mb-4 flex items-baseline justify-between gap-4">
+            <h3 className="text-[13px] font-semibold text-slate-800">Moisture over time</h3>
+            <span className="text-[11px] font-medium tabular-nums text-slate-500">
+              {readings.length} readings
+            </span>
           </div>
 
-          {/* Status Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <StatusCard
-              label="Mode"
-              value={getModeLabel(mode)}
-              icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="3"/>
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-                </svg>
-              }
-            />
-            <StatusCard
-              label="Status"
-              value={isCollecting ? 'Collecting' : 'Idle'}
-              icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
-                </svg>
-              }
-              active={isCollecting}
-            />
-            <StatusCard
-              label="Last Updated"
-              value={reading ? formatTime(reading.timestamp) : '—'}
-              icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10"/>
-                  <polyline points="12 6 12 12 16 14"/>
-                </svg>
-              }
-            />
-            <StatusCard
-              label="Raw ADC"
-              value={reading?.raw !== null && reading?.raw !== undefined ? String(reading.raw) : '—'}
-              active={reading?.raw !== null && reading?.raw !== undefined}
-              icon={
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-                </svg>
-              }
-            />
+          <MoistureChart readings={readings} />
+
+          <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
+            <span className="h-2 w-4 rounded-sm bg-emerald-500/15 ring-1 ring-inset ring-emerald-500/25" />
+            <span className="text-[11px] font-medium text-slate-500">
+              {OPTIMAL_MIN}–{OPTIMAL_MAX}% target range
+            </span>
           </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatusCard
+            label="Mode"
+            value={getModeLabel(mode)}
+            icon={<Cpu size={15} strokeWidth={2} />}
+          />
+          <StatusCard
+            label="Status"
+            value={isCollecting ? 'Collecting' : 'Idle'}
+            icon={<Activity size={15} strokeWidth={2} />}
+            active={isCollecting}
+          />
+          <StatusCard
+            label="Last updated"
+            value={reading ? formatTime(reading.timestamp) : '—'}
+            icon={<Clock size={15} strokeWidth={2} />}
+          />
+          <StatusCard
+            label="Raw ADC"
+            value={reading?.raw !== null && reading?.raw !== undefined ? String(reading.raw) : '—'}
+            icon={<Signal size={15} strokeWidth={2} />}
+            active={reading?.raw !== null && reading?.raw !== undefined}
+          />
         </div>
       </div>
     </div>

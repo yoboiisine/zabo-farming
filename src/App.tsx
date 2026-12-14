@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { AnimatePresence, cubicBezier, motion, useReducedMotion, type Variants } from 'framer-motion';
+import { AlertTriangle, Droplet } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import Dashboard from './components/Dashboard';
 import ModeSelector from './components/ModeSelector';
@@ -26,6 +28,8 @@ export interface SerialPort {
   productId?: string;
 }
 
+const easeOut = cubicBezier(0.22, 1, 0.36, 1);
+
 function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [mode, setMode] = useState<OperatingMode>('simulation');
@@ -38,6 +42,7 @@ function App() {
   const maxReadings = 60; // Keep last 60 readings for chart
   const readingsRef = useRef<SensorReading[]>([]);
   const pendingReadingsRef = useRef<SensorReading[]>([]);
+  const prefersReduced = useReducedMotion();
 
   // Initialize socket connection
   useEffect(() => {
@@ -186,29 +191,54 @@ function App() {
     }
   }, []);
 
+  // One orchestrated page-load reveal; no per-card animation after that.
+  const containerVariants: Variants = {
+    hidden: {},
+    show: {
+      transition: {
+        staggerChildren: prefersReduced ? 0 : 0.07,
+        delayChildren: prefersReduced ? 0 : 0.05
+      }
+    }
+  };
+
+  const itemVariants: Variants = {
+    hidden: prefersReduced ? { opacity: 1 } : { opacity: 0, y: 10 },
+    show: {
+      opacity: 1,
+      y: 0,
+      transition: { duration: prefersReduced ? 0 : 0.5, ease: easeOut }
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div>
       {/* Header */}
-      <header className="border-b border-slate-200 bg-white/80 backdrop-blur-sm sticky top-0 z-10">
-        <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+      <header className="sticky top-0 z-10 border-b border-slate-200/70 bg-white/75 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 22c-4-3-8-6-8-10a8 8 0 0 1 16 0c0 4-4 7-8 10z"/>
-                <circle cx="12" cy="12" r="3"/>
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-lg font-semibold text-slate-900 tracking-tight">Soil Monitor</h1>
-              <p className="text-xs text-slate-400">Real-time moisture tracking</p>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-linear-to-br from-emerald-500 to-emerald-600 text-white shadow-sm shadow-emerald-600/25 ring-1 ring-inset ring-white/20">
+              <Droplet size={17} strokeWidth={2.25} />
+            </span>
+            <div className="leading-tight">
+              <h1 className="text-[15px] font-semibold tracking-tight text-slate-900">Soil Monitor</h1>
+              <p className="text-[11px] font-medium text-slate-500">Real-time moisture tracking</p>
             </div>
           </div>
-          
+
           <div className="flex items-center gap-3">
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
-              connected ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
-            }`}>
-              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-500 pulse-dot' : 'bg-rose-400'}`}></span>
+            <div
+              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
+                connected
+                  ? 'border-emerald-200 bg-emerald-50/80 text-emerald-700'
+                  : 'border-rose-200 bg-rose-50/80 text-rose-600'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  connected ? 'live-dot bg-emerald-500' : 'bg-rose-400'
+                }`}
+              />
               {connected ? 'Connected' : 'Disconnected'}
             </div>
           </div>
@@ -216,57 +246,70 @@ function App() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-5xl mx-auto px-6 py-8">
-        {error && (
-          <div className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-700 fade-in">
-            <div className="flex items-center gap-2">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="10"/>
-                <line x1="12" y1="8" x2="12" y2="12"/>
-                <line x1="12" y1="16" x2="12.01" y2="16"/>
-              </svg>
-              {error}
-            </div>
-          </div>
-        )}
+      <main className="mx-auto max-w-5xl px-6 py-8">
+        <AnimatePresence initial={false}>
+          {error && (
+            <motion.div
+              key="error"
+              role="alert"
+              initial={prefersReduced ? false : { opacity: 0, y: -6, height: 0 }}
+              animate={{ opacity: 1, y: 0, height: 'auto' }}
+              exit={{ opacity: 0, y: -6, height: 0 }}
+              transition={{ duration: prefersReduced ? 0 : 0.28, ease: easeOut }}
+              className="overflow-hidden"
+            >
+              <div className="mb-5 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3.5 text-sm text-rose-700">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-500" />
+                <p className="leading-relaxed">{error}</p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* Mode Selector */}
-        <ModeSelector currentMode={mode} onModeChange={changeMode} disabled={!connected} />
+        <motion.div variants={containerVariants} initial="hidden" animate="show">
+          <motion.div variants={itemVariants}>
+            <ModeSelector currentMode={mode} onModeChange={changeMode} disabled={!connected} />
+          </motion.div>
 
-        {/* Connection Panel for Serial Mode */}
-        {mode === 'serial' && (
-          <ConnectionPanel
-            ports={serialPorts}
-            isCollecting={isCollecting}
-            onConnect={connectSerial}
-            onDisconnect={disconnectSerial}
-            onRefreshPorts={fetchSerialPorts}
-          />
-        )}
+          {mode === 'serial' && (
+            <motion.div variants={itemVariants}>
+              <ConnectionPanel
+                ports={serialPorts}
+                isCollecting={isCollecting}
+                onConnect={connectSerial}
+                onDisconnect={disconnectSerial}
+                onRefreshPorts={fetchSerialPorts}
+              />
+            </motion.div>
+          )}
 
-        {/* Dashboard */}
-        <Dashboard
-          reading={latestReading}
-          readings={readings}
-          mode={mode}
-          isCollecting={isCollecting}
-          connected={connected}
-        />
+          <motion.div variants={itemVariants}>
+            <Dashboard
+              reading={latestReading}
+              readings={readings}
+              mode={mode}
+              isCollecting={isCollecting}
+              connected={connected}
+            />
+          </motion.div>
+        </motion.div>
       </main>
 
       {/* Footer */}
-      <footer className="max-w-5xl mx-auto px-6 py-6 text-center">
-        <p className="text-xs text-slate-400">
-          {mode === 'esp32' && (
-            <span>ESP32 endpoint: <code className="bg-slate-100 px-2 py-0.5 rounded text-slate-600">POST /api/esp32/data</code> with <code className="bg-slate-100 px-2 py-0.5 rounded text-slate-600">{"{ \"moisture\": 0-100 }"}</code></span>
-          )}
-          {mode === 'simulation' && (
-            <span>Generating realistic mock data for testing</span>
-          )}
-          {mode === 'serial' && (
-            <span>Reading from Arduino via serial port</span>
-          )}
-        </p>
+      <footer className="mx-auto max-w-5xl px-6 pb-10 pt-2">
+        <div className="border-t border-slate-200/70 pt-5 text-center">
+          <p className="text-[11px] font-medium text-slate-500">
+            {mode === 'esp32' && (
+              <span>ESP32 endpoint: <code className="rounded-md border border-slate-200 bg-slate-100/80 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-600">POST /api/esp32/data</code> with <code className="rounded-md border border-slate-200 bg-slate-100/80 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-600">{"{ \"moisture\": 0-100 }"}</code></span>
+            )}
+            {mode === 'simulation' && (
+              <span>Generating realistic mock data for testing</span>
+            )}
+            {mode === 'serial' && (
+              <span>Reading from Arduino via serial port</span>
+            )}
+          </p>
+        </div>
       </footer>
     </div>
   );

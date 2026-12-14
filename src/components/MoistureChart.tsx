@@ -1,87 +1,148 @@
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
+import { cubicBezier, motion, useReducedMotion, type MotionProps } from 'framer-motion';
+import { LineChart } from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceArea,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+  type TooltipProps
+} from 'recharts';
+import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent';
 import { type SensorReading } from '../App';
+import { OPTIMAL_MAX, OPTIMAL_MIN, OPTIMAL_ZONE, moistureBand } from '../lib/moisture';
 
 interface MoistureChartProps {
   readings: SensorReading[];
 }
 
+interface TooltipPoint {
+  time: string;
+  moisture: number;
+}
+
+const ease = cubicBezier(0.22, 1, 0.36, 1);
+const AXIS_TICK = { fontSize: 10, fill: '#64748b', fontVariantNumeric: 'tabular-nums' } as const;
+
+function MoistureTooltip({ active, payload }: TooltipProps<ValueType, NameType>) {
+  if (!active || !payload || payload.length === 0) return null;
+
+  const point = payload[0].payload as TooltipPoint;
+  const band = moistureBand(point.moisture);
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-lg shadow-slate-900/5 backdrop-blur-sm">
+      <p className="text-[10.5px] font-medium tabular-nums text-slate-500">{point.time}</p>
+      <p className="mt-0.5 flex items-baseline gap-1.5">
+        <span className="text-[15px] font-semibold tabular-nums" style={{ color: band.ink }}>
+          {point.moisture.toFixed(1)}
+          <span className="text-[11px] font-medium">%</span>
+        </span>
+        <span className="text-[10.5px] font-semibold" style={{ color: band.chipInk }}>
+          {band.label}
+        </span>
+      </p>
+    </div>
+  );
+}
+
 export default function MoistureChart({ readings }: MoistureChartProps) {
+  const prefersReduced = useReducedMotion();
+
+  // The plot fades in once, when it first has data.
+  const reveal: MotionProps = prefersReduced
+    ? {}
+    : {
+        initial: { opacity: 0, y: 6 },
+        animate: { opacity: 1, y: 0 },
+        transition: { duration: 0.5, ease }
+      };
+
   if (readings.length === 0) {
     return (
-      <div className="h-48 flex items-center justify-center">
-        <div className="text-center">
-          <div className="text-slate-300 mb-2">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="mx-auto">
-              <path d="M3 3v18h18"/>
-              <path d="M18 17V9"/>
-              <path d="M13 17V5"/>
-              <path d="M8 17v-3"/>
-            </svg>
-          </div>
-          <p className="text-sm text-slate-400">Waiting for sensor data...</p>
-        </div>
-      </div>
+      <motion.div
+        key="empty"
+        {...reveal}
+        className="flex h-48 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/50"
+      >
+        <LineChart size={20} className="text-slate-300" />
+        <p className="text-[13px] font-medium text-slate-500">Waiting for the first reading</p>
+        <p className="text-[11px] text-slate-500">Data appears here as soon as the sensor reports.</p>
+      </motion.div>
     );
   }
 
-  const chartData = readings.map((r, i) => ({
+  const chartData = readings.map((r) => ({
     time: new Date(r.timestamp).toLocaleTimeString([], { minute: '2-digit', second: '2-digit' }),
-    moisture: r.moisture,
-    index: i
+    moisture: r.moisture
   }));
 
-  // Determine gradient color based on average moisture
-  const avgMoisture = readings.reduce((sum, r) => sum + r.moisture, 0) / readings.length;
-  const gradientColor = avgMoisture < 30 ? '#f59e0b' : avgMoisture < 70 ? '#10b981' : '#0ea5e9';
+  // The series is coloured by the band the window is sitting in.
+  const average = readings.reduce((sum, r) => sum + r.moisture, 0) / readings.length;
+  const band = moistureBand(average);
 
   return (
-    <div className="h-48">
+    <motion.div key="chart" {...reveal} className="h-48">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+        <AreaChart data={chartData} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
           <defs>
-            <linearGradient id="moistureGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={gradientColor} stopOpacity={0.15}/>
-              <stop offset="95%" stopColor={gradientColor} stopOpacity={0}/>
+            <linearGradient id="moistureFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={band.ink} stopOpacity={0.22} />
+              <stop offset="60%" stopColor={band.ink} stopOpacity={0.06} />
+              <stop offset="100%" stopColor={band.ink} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-          <XAxis 
-            dataKey="time" 
-            tick={{ fontSize: 10, fill: '#94a3b8' }}
-            axisLine={{ stroke: '#e2e8f0' }}
+
+          <CartesianGrid vertical={false} stroke="#eef2f7" />
+
+          {/* Target range. Named in the legend beneath the chart, never by colour alone. */}
+          <ReferenceArea y1={OPTIMAL_MIN} y2={OPTIMAL_MAX} fill={OPTIMAL_ZONE} fillOpacity={0.06} stroke="none" />
+
+          <XAxis
+            dataKey="time"
+            tick={AXIS_TICK}
+            axisLine={{ stroke: '#e6ebf2' }}
             tickLine={false}
             interval="preserveStartEnd"
+            minTickGap={44}
+            tickMargin={8}
           />
-          <YAxis 
-            domain={[0, 100]} 
-            tick={{ fontSize: 10, fill: '#94a3b8' }}
-            axisLine={{ stroke: '#e2e8f0' }}
+          <YAxis
+            domain={[0, 100]}
+            ticks={[0, 25, 50, 75, 100]}
+            tick={AXIS_TICK}
+            axisLine={false}
             tickLine={false}
-            tickCount={5}
+            width={44}
+            tickMargin={4}
           />
+
           <Tooltip
-            contentStyle={{
-              background: 'white',
-              border: '1px solid #e2e8f0',
-              borderRadius: '8px',
-              fontSize: '12px',
-              boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)'
-            }}
-            labelStyle={{ color: '#64748b', fontWeight: 500 }}
-            formatter={(value: number) => [`${value.toFixed(1)}%`, 'Moisture']}
+            cursor={{ stroke: '#cbd5e1', strokeWidth: 1, strokeDasharray: '4 4' }}
+            content={(props: TooltipProps<ValueType, NameType>) => <MoistureTooltip {...props} />}
           />
+
+          {/*
+            Animation stays off for the live stream: recharts keys its Animate node
+            as `area-${animationId}` and updateId increments on every data change, so
+            at 5Hz the area would remount and re-wipe from the baseline five times a
+            second. The plot's entrance is handled by the motion wrapper above.
+          */}
           <Area
             type="monotone"
             dataKey="moisture"
-            stroke={gradientColor}
+            stroke={band.ink}
             strokeWidth={2}
-            fill="url(#moistureGradient)"
+            fill="url(#moistureFill)"
             dot={false}
+            activeDot={{ r: 4, fill: band.ink, stroke: '#ffffff', strokeWidth: 2 }}
             isAnimationActive={false}
-            activeDot={{ r: 4, fill: gradientColor, stroke: 'white', strokeWidth: 2 }}
           />
         </AreaChart>
       </ResponsiveContainer>
-    </div>
+    </motion.div>
   );
 }
