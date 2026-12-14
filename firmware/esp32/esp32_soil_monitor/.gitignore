@@ -1,0 +1,5 @@
+# Local, machine-specific configuration. Never commit Wi-Fi credentials.
+config.h
+
+# Local build output (Arduino CLI)
+build/

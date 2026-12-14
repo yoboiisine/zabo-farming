@@ -32,6 +32,7 @@ function App() {
   const [serialPorts, setSerialPorts] = useState<SerialPort[]>([]);
   const maxReadings = 60; // Keep last 60 readings for chart
   const readingsRef = useRef<SensorReading[]>([]);
+  const pendingReadingsRef = useRef<SensorReading[]>([]);
 
   // Initialize socket connection
   useEffect(() => {
@@ -67,15 +68,9 @@ function App() {
     });
 
     newSocket.on('sensor-data', (reading: SensorReading) => {
-      setLatestReading(reading);
-      setReadings(prev => {
-        const next = [...prev, reading];
-        if (next.length > maxReadings) {
-          next.shift();
-        }
-        readingsRef.current = next;
-        return next;
-      });
+      // Buffer incoming readings; the UI flushes them on a fixed cadence
+      // so high-rate serial streams never queue up re-renders.
+      pendingReadingsRef.current.push(reading);
     });
 
     newSocket.on('mode-changed', ({ mode: newMode, isCollecting: collecting }) => {
@@ -92,6 +87,27 @@ function App() {
     return () => {
       newSocket.disconnect();
     };
+  }, []);
+
+  // Flush buffered readings to the UI at ~5 updates/sec (worst-case delay
+  // 200ms), keeping the dashboard responsive even on fast serial streams.
+  useEffect(() => {
+    const FLUSH_INTERVAL_MS = 200;
+    const id = window.setInterval(() => {
+      const pending = pendingReadingsRef.current;
+      if (pending.length === 0) return;
+      pendingReadingsRef.current = [];
+      setLatestReading(pending[pending.length - 1]);
+      setReadings(prev => {
+        const combined = prev.concat(pending);
+        const next = combined.length > maxReadings
+          ? combined.slice(combined.length - maxReadings)
+          : combined;
+        readingsRef.current = next;
+        return next;
+      });
+    }, FLUSH_INTERVAL_MS);
+    return () => window.clearInterval(id);
   }, []);
 
   // Fetch serial ports

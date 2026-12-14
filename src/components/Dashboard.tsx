@@ -79,7 +79,7 @@ export default function Dashboard({ reading, readings, mode, isCollecting, conne
           </div>
 
           {/* Status Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <StatusCard
               label="Mode"
               value={getModeLabel(mode)}
@@ -107,6 +107,16 @@ export default function Dashboard({ reading, readings, mode, isCollecting, conne
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10"/>
                   <polyline points="12 6 12 12 16 14"/>
+                </svg>
+              }
+            />
+            <StatusCard
+              label="Raw ADC"
+              value={reading?.raw !== null && reading?.raw !== undefined ? String(reading.raw) : '—'}
+              active={reading?.raw !== null && reading?.raw !== undefined}
+              icon={
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                 </svg>
               }
             />

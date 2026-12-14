@@ -77,6 +77,7 @@ export default function MoistureChart({ readings }: MoistureChartProps) {
             strokeWidth={2}
             fill="url(#moistureGradient)"
             dot={false}
+            isAnimationActive={false}
             activeDot={{ r: 4, fill: gradientColor, stroke: 'white', strokeWidth: 2 }}
           />
         </AreaChart>

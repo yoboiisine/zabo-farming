@@ -60,6 +60,7 @@ export default function ConnectionPanel({ ports, isCollecting, onConnect, onDisc
             <option value={38400}>38400</option>
             <option value={57600}>57600</option>
             <option value={115200}>115200</option>
+            <option value={230400}>230400</option>
           </select>
         </div>
 
