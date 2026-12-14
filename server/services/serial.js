@@ -14,6 +14,25 @@ try {
   console.warn('   Install with: npm install serialport @serialport/parser-readline');
 }
 
+// ─── Raw ADC -> moisture calibration ────────────────────────────────────────
+// 10-bit ADC (Arduino Uno). Override with env vars for other sensors/boards:
+//   MOISTURE_DRY_RAW=1000 MOISTURE_WET_RAW=300
+const parseCalibration = (value, fallback) => {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+const DRY_RAW = parseCalibration(process.env.MOISTURE_DRY_RAW, 1000);
+const WET_RAW = parseCalibration(process.env.MOISTURE_WET_RAW, 300);
+const CALIBRATION_VALID = DRY_RAW > WET_RAW;
+const EFFECTIVE_DRY_RAW = CALIBRATION_VALID ? DRY_RAW : 1000;
+const EFFECTIVE_WET_RAW = CALIBRATION_VALID ? WET_RAW : 300;
+
+export function rawToMoisture(raw) {
+  const percentage =
+    ((EFFECTIVE_DRY_RAW - raw) / (EFFECTIVE_DRY_RAW - EFFECTIVE_WET_RAW)) * 100;
+  return Math.round(Math.min(100, Math.max(0, percentage)) * 10) / 10;
+}
+
 export class SerialService extends EventEmitter {
   constructor() {
     super();
@@ -21,6 +40,8 @@ export class SerialService extends EventEmitter {
     this.parser = null;
     this.connected = false;
     this.availablePorts = [];
+    this.baudRate = 9600;
+    this.kickTimer = null;
   }
 
   async listPorts() {
@@ -57,9 +78,10 @@ export class SerialService extends EventEmitter {
 
     return new Promise((resolve, reject) => {
       try {
+        this.baudRate = parseInt(baudRate);
         this.port = new SerialPort({
           path: portPath,
-          baudRate: parseInt(baudRate),
+          baudRate: this.baudRate,
           autoOpen: false
         });
 
@@ -67,6 +89,7 @@ export class SerialService extends EventEmitter {
 
         this.port.on('open', () => {
           this.connected = true;
+          this.startReadKeepAlive();
           console.log(`Serial port opened: ${portPath} at ${baudRate} baud`);
           resolve();
         });
@@ -80,6 +103,7 @@ export class SerialService extends EventEmitter {
 
         this.port.on('close', () => {
           this.connected = false;
+          this.stopReadKeepAlive();
           console.log('Serial port closed');
         });
 
@@ -104,14 +128,30 @@ export class SerialService extends EventEmitter {
   parseLine(line) {
     // Expected format from Arduino: "MOISTURE:XX" or just a number (raw ADC value)
     // Also support JSON format: {"moisture": XX, "raw": XXXX}
+    // When a raw ADC value is present it is the source of truth: many sketches
+    // ship a hardcoded map() that reports 0% for out-of-range dry readings.
 
     // Try JSON first
     try {
       const json = JSON.parse(line);
+      const raw = Number.isFinite(Number(json.raw)) && json.raw !== null
+        ? Number(json.raw)
+        : null;
+
+      if (raw !== null) {
+        return {
+          moisture: rawToMoisture(raw),
+          raw,
+          sensorPin: json.pin || 'A0',
+          timestamp: Date.now(),
+          source: 'serial'
+        };
+      }
+
       if (json.moisture !== undefined) {
         return {
-          moisture: parseFloat(json.moisture),
-          raw: json.raw || null,
+          moisture: Math.min(100, Math.max(0, parseFloat(json.moisture))),
+          raw: null,
           sensorPin: json.pin || 'A0',
           timestamp: Date.now(),
           source: 'serial'
@@ -137,15 +177,8 @@ export class SerialService extends EventEmitter {
     // Try plain number (raw ADC value, 0-1023)
     const rawValue = parseInt(line);
     if (!isNaN(rawValue) && rawValue >= 0 && rawValue <= 1023) {
-      // Convert raw ADC to percentage (typical capacitive sensor)
-      // Dry = ~600-700, Wet = ~250-350 (varies by sensor)
-      const dryValue = 650;
-      const wetValue = 300;
-      const moisture = Math.round(
-        ((dryValue - rawValue) / (dryValue - wetValue)) * 100
-      );
       return {
-        moisture: Math.min(100, Math.max(0, moisture)),
+        moisture: rawToMoisture(rawValue),
         raw: rawValue,
         sensorPin: 'A0',
         timestamp: Date.now(),
@@ -156,7 +189,35 @@ export class SerialService extends EventEmitter {
     return null;
   }
 
+  // ─── Windows read keep-alive ───────────────────────────────────────────────
+  // usbser.sys / some USB-serial bridges can leave overlapped reads pending
+  // until *any* other COM call is made, which delays RX data by 10-30s (the
+  // serial monitor shows data normally in the meantime). Issuing a no-op
+  // SetCommState keeps the read completions flowing. Tune or disable with
+  // SERIAL_READ_KICK_MS (0 disables), Windows only.
+  startReadKeepAlive() {
+    this.stopReadKeepAlive();
+    if (process.platform !== 'win32') return;
+
+    const kickMs = Number.parseInt(process.env.SERIAL_READ_KICK_MS ?? '250', 10);
+    if (!Number.isFinite(kickMs) || kickMs <= 0) return;
+
+    this.kickTimer = setInterval(() => {
+      const port = this.port;
+      if (!port || !port.isOpen) return;
+      port.update({ baudRate: this.baudRate }, () => {});
+    }, kickMs);
+  }
+
+  stopReadKeepAlive() {
+    if (this.kickTimer) {
+      clearInterval(this.kickTimer);
+      this.kickTimer = null;
+    }
+  }
+
   disconnect() {
+    this.stopReadKeepAlive();
     if (this.port) {
       try {
         this.port.close();
