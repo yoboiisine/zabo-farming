@@ -61,6 +61,8 @@
 
   body {
     min-height: 100vh;
+    /* dvh keeps the wash from running under the mobile browser chrome. */
+    min-height: 100dvh;
     color: #0f172a;
     /* The reflected body background paints the whole canvas, so the wash
        reaches the bottom of a long page without background-attachment. */
@@ -83,6 +85,43 @@
 }
 
 @layer components {
+  /* Page gutter, shared by the header, main and footer so every section reflows
+     at the same width. 16px on phones, 24px from 640px, plus the notch insets in
+     landscape. */
+  .shell {
+    width: 100%;
+    max-width: 64rem;
+    margin-inline: auto;
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+
+  /* Bottom padding that clears the home indicator on the footer. */
+  .safe-bottom {
+    padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+  }
+
+  /* The dial is sized by its card; the numeral is sized by the dial, so a narrow
+     card shrinks the whole thing proportionally instead of clipping it. */
+  .dial-shell {
+    container-type: inline-size;
+  }
+
+  .dial-value {
+    font-size: clamp(2.5rem, 26cqw, 3.75rem);
+  }
+
+  @media (min-width: 40rem) {
+    .shell {
+      padding-left: max(1.5rem, env(safe-area-inset-left));
+      padding-right: max(1.5rem, env(safe-area-inset-right));
+    }
+
+    .safe-bottom {
+      padding-bottom: calc(2.5rem + env(safe-area-inset-bottom));
+    }
+  }
+
   /* Panels sit above tiles: larger radius and a deeper, layered shadow. */
   .card {
     border-radius: 1rem;
