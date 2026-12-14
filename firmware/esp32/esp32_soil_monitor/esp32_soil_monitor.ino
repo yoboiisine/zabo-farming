@@ -24,6 +24,7 @@
 */
 
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 
 #if __has_include("config.h")
@@ -43,6 +44,12 @@
 #endif
 #ifndef API_PATH
   #error "config.h must define API_PATH"
+#endif
+#ifndef ESP32_DEVICE_TOKEN
+  #error "config.h must define ESP32_DEVICE_TOKEN (same value as ESP32_TOKEN on the backend)"
+#endif
+#ifndef API_CA_CERT
+  #error "config.h must define API_CA_CERT (ISRG Root X1 PEM for HTTPS backends such as Render)"
 #endif
 
 // ─── Derived configuration ──────────────────────────────────────────────────
@@ -173,12 +180,26 @@ static void postReading(int raw, float moisture) {
   http.setConnectTimeout(HTTP_TIMEOUT_MS);
   http.setTimeout(HTTP_TIMEOUT_MS);
 
-  if (!http.begin(gEndpoint)) {
+  // HTTPS (deployed Render backend): verify with the ISRG Root X1 CA that
+  // signs Let's Encrypt certificates. Never fall back to setInsecure().
+  // Plain HTTP still works for the local laptop backend.
+  static WiFiClientSecure secureClient;
+  static WiFiClient plainClient;
+  const bool useHttps = gEndpoint.startsWith("https://");
+  bool began;
+  if (useHttps) {
+    secureClient.setCACert(API_CA_CERT);
+    began = http.begin(secureClient, gEndpoint);
+  } else {
+    began = http.begin(plainClient, gEndpoint);
+  }
+  if (!began) {
     Serial.println("[HTTP] begin() failed - check API_BASE_URL / API_PATH");
     return;
   }
 
   http.addHeader("Content-Type", "application/json");
+  http.addHeader("X-Device-Token", ESP32_DEVICE_TOKEN);
 
   Serial.println("[HTTP] POST /api/esp32/data");
   const int status = http.POST((uint8_t *)payload, strlen(payload));
@@ -204,6 +225,8 @@ static void postReading(int raw, float moisture) {
       } else {
         Serial.println("[HTTP] Reading rejected - check the payload/calibration above");
       }
+    } else if (status == 401 || status == 403) {
+      Serial.println("[HTTP] Rejected - check ESP32_DEVICE_TOKEN in config.h matches the backend");
     } else if (status == 404) {
       Serial.println("[HTTP] Endpoint not found - check API_BASE_URL and API_PATH");
     } else if (status >= 500) {

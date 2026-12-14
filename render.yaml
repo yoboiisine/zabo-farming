@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: zabo-farming-backend
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEPLOY_MODE
+        value: esp32
+      - key: SERVE_FRONTEND
+        value: "false"
+      - key: CORS_ORIGINS
+        value: https://zabo-farming.vercel.app
+      # Set in the Render dashboard (sync: false = never committed to git).
+      # Put the same value in the ESP32 firmware config.h as ESP32_DEVICE_TOKEN.
+      - key: ESP32_TOKEN
+        sync: false

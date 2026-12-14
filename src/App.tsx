@@ -14,6 +14,11 @@ export interface SensorReading {
   source: 'serial' | 'simulation' | 'esp32';
 }
 
+// Backend origin: VITE_API_BASE_URL on Vercel (Render URL), empty locally
+// (Vite proxy / same-origin serving handles /api and /socket.io).
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
+
 export interface SerialPort {
   path: string;
   manufacturer: string;
@@ -36,13 +41,15 @@ function App() {
 
   // Initialize socket connection
   useEffect(() => {
-    // In dev mode, Vite proxy handles forwarding to backend
-    // In production, backend serves everything on same port
-    const newSocket = io(window.location.origin, {
+    // Dev: Vite proxy / same origin. Deployed: VITE_API_BASE_URL (Render),
+    // never the Vercel origin. Keep retrying indefinitely with backoff so a
+    // sleeping free-tier backend / transient network drop recovers on its own.
+    const newSocket = io(API_BASE_URL || window.location.origin, {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 1000,
-      reconnectionAttempts: 10
+      reconnectionDelayMax: 5000,
+      reconnectionAttempts: Infinity
     });
 
     newSocket.on('connect', () => {
@@ -113,7 +120,7 @@ function App() {
   // Fetch serial ports
   const fetchSerialPorts = useCallback(async () => {
     try {
-      const res = await fetch('/api/serial/ports');
+      const res = await fetch(apiUrl('/api/serial/ports'));
       const data = await res.json();
       setSerialPorts(data.ports || []);
     } catch (err) {
@@ -124,7 +131,7 @@ function App() {
   // Change mode
   const changeMode = useCallback(async (newMode: OperatingMode) => {
     try {
-      const res = await fetch('/api/mode', {
+      const res = await fetch(apiUrl('/api/mode'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: newMode })
@@ -146,7 +153,7 @@ function App() {
   const connectSerial = useCallback(async (portPath: string, baudRate: number = 9600) => {
     try {
       setError(null);
-      const res = await fetch('/api/serial/connect', {
+      const res = await fetch(apiUrl('/api/serial/connect'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ portPath, baudRate })
@@ -166,7 +173,7 @@ function App() {
   // Disconnect serial
   const disconnectSerial = useCallback(async () => {
     try {
-      const res = await fetch('/api/serial/disconnect', {
+      const res = await fetch(apiUrl('/api/serial/disconnect'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });
