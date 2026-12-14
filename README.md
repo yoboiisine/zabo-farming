@@ -121,8 +121,11 @@ Content-Type: application/json
 - `moisture` — Moisture percentage (0-100)
 
 **Optional fields:**
-- `raw` — Raw ADC value (0-1023)
+- `raw` — Raw ADC value (0-1023 on Arduino Uno, 0-4095 on ESP32)
 - `sensorPin` — Pin identifier (default: "A0")
+
+> Ready-to-flash ESP32 firmware (Wi-Fi + HTTP), wiring, calibration and
+> troubleshooting: [`firmware/esp32/README.md`](firmware/esp32/README.md).
 
 ### Arduino Serial Format
 
@@ -143,70 +146,69 @@ The backend accepts three serial data formats:
    487
    ```
 
+### Raw ADC calibration
+
+When a reading includes a `raw` value, the backend treats it as the source of
+truth and derives the moisture percentage itself. This keeps the dashboard
+correct even when the sketch's own `map()` is mis-calibrated.
+
+```
+moisture = clamp(((dry - raw) / (dry - wet)) * 100, 0, 100)
+```
+
+Defaults are `dry = 1000` and `wet = 300` (10-bit ADC). Override them for your
+sensor without editing code:
+
+```bash
+# Terminal 1 — backend
+MOISTURE_DRY_RAW=650 MOISTURE_WET_RAW=300 npm run server
+```
+
+Soak the sensor in water and note the raw value for `wet`; let it dry in air and
+note the raw value for `dry`.
+
 ### Example Arduino Sketch
 
-```cpp
-const int SENSOR_PIN = A0;
+The demo-ready sketch lives in
+[`firmware/arduino/soil_moisture_demo/soil_moisture_demo.ino`](firmware/arduino/soil_moisture_demo/soil_moisture_demo.ino).
+Upload it to an Arduino Uno/Nano, wire the sensor output to `A0`, and it emits
+a smoothed raw ADC reading every 250 ms:
 
-void setup() {
-  Serial.begin(9600);
-}
-
-void loop() {
-  int rawValue = analogRead(SENSOR_PIN);
-  
-  // Send as JSON
-  Serial.print("{\"moisture\":");
-  Serial.print(map(rawValue, 300, 650, 100, 0));
-  Serial.print(",\"raw\":");
-  Serial.print(rawValue);
-  Serial.println("}");
-  
-  delay(1500);
-}
+```json
+{"raw":512,"pin":"A0"}
 ```
+
+Pin, baud rate, sample interval and filtering live in `config.h` (copy it from
+`config.example.h`; it is git-ignored — the same configuration pattern as the
+ESP32 firmware). The baud rate must match the dashboard's selection; the
+default is 9600.
+
+It uses a median filter plus a light EMA so the gauge moves smoothly instead of
+jittering, and lets the backend do the raw → percentage conversion (no `map()`
+constants to keep in sync).
+
+Expected demo behaviour with the default calibration (dry = 1000, wet = 300):
+
+| Sensor state | Raw ADC | Dashboard |
+|--------------|---------|-----------|
+| In air (dry) | ~950–1020 | ~0 % |
+| In water / wet soil | ~300–450 | ~80–100 % |
+| Back in air | rises again | drops back to ~0 % |
 
 ### Example ESP32 Sketch
 
-```cpp
-#include <WiFi.h>
-#include <HTTPClient.h>
+The maintained, uploadable firmware lives in
+[`firmware/esp32/`](firmware/esp32/README.md). It targets the ESP32 DevKit V1,
+reads GPIO34 at 12-bit resolution, converts raw ADC to a calibrated percentage
+on the device, and POSTs one reading per second to `/api/esp32/data`:
 
-const char* ssid = "YOUR_WIFI";
-const char* password = "YOUR_PASSWORD";
-const char* serverUrl = "http://YOUR_SERVER_IP:3001/api/esp32/data";
-const int SENSOR_PIN = 34;
-
-void setup() {
-  Serial.begin(115200);
-  WiFi.begin(ssid, password);
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-  }
-  Serial.println("\nConnected to WiFi");
-}
-
-void loop() {
-  if (WiFi.status() == WL_CONNECTED) {
-    HTTPClient http;
-    http.begin(serverUrl);
-    http.addHeader("Content-Type", "application/json");
-    
-    int rawValue = analogRead(SENSOR_PIN);
-    int moisture = map(rawValue, 0, 4095, 100, 0);
-    
-    String payload = "{\"moisture\":" + String(moisture) + 
-                     ",\"raw\":" + String(rawValue) + 
-                     ",\"sensorPin\":\"GPIO34\"}";
-    
-    int httpCode = http.POST(payload);
-    Serial.printf("HTTP Response: %d\n", httpCode);
-    http.end();
-  }
-  delay(5000);
-}
+```json
+{"moisture":45.2,"raw":2048,"sensorPin":"GPIO34"}
 ```
+
+It also handles Wi-Fi reconnection, mode errors and HTTP failures with Serial
+Monitor diagnostics. See the firmware README for wiring, the ADC voltage-safety
+warning, calibration steps and upload instructions.
 
 ## Sensor Data Format
 
