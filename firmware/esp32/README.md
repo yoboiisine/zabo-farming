@@ -298,13 +298,28 @@ Guidelines:
 **Arduino CLI:**
 
 ```powershell
+# find the port (ESP32 DevKit V1 usually appears as a CP210x or CH340)
+arduino-cli board list
+
 arduino-cli compile --fqbn esp32:esp32:esp32 firmware/esp32/esp32_soil_monitor
-arduino-cli upload  --fqbn esp32:esp32:esp32 -p COM5 firmware/esp32/esp32_soil_monitor
-arduino-cli monitor -p COM5 -c baudrate=115200
+arduino-cli upload  --fqbn esp32:esp32:esp32 -p COM4 firmware/esp32/esp32_soil_monitor
+arduino-cli monitor -p COM4 -c baudrate=115200
 ```
 
-Replace `COM5` with your board's port. If the upload fails, hold the **BOOT**
-button while the "Connecting…" dots appear, then release.
+Replace `COM4` with your board's port. Close the Serial Monitor before
+uploading — an open monitor holds the port. If the upload fails, hold the
+**BOOT** button while the "Connecting…" dots appear, then release.
+
+The command line has to be run from the repository root, because the sketch
+paths above are relative to it.
+
+If you have never built for ESP32 on this machine, install the core once:
+
+```powershell
+arduino-cli core install esp32:esp32
+```
+
+`--warnings all` after the fqbn prints the full compiler diagnostics.
 
 ## 15. Serial Monitor baud rate
 

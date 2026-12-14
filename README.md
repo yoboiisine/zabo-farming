@@ -210,6 +210,64 @@ It also handles Wi-Fi reconnection, mode errors and HTTP failures with Serial
 Monitor diagnostics. See the firmware README for wiring, the ADC voltage-safety
 warning, calibration steps and upload instructions.
 
+## Firmware (compile and upload)
+
+Both sketches live in this repo. Each one reads a local `config.h` that is
+git-ignored, so create it once from the example before the first build:
+
+```powershell
+Copy-Item firmware/esp32/esp32_soil_monitor/config.example.h firmware/esp32/esp32_soil_monitor/config.h
+Copy-Item firmware/arduino/soil_moisture_demo/config.example.h firmware/arduino/soil_moisture_demo/config.h
+```
+
+Then edit `config.h` for your Wi-Fi credentials, backend IP, pin and
+calibration. **Never commit `config.h`** — it holds real credentials.
+
+One-time prerequisites, then list the boards to find your port:
+
+```powershell
+arduino-cli core install esp32:esp32
+arduino-cli board list
+```
+
+### ESP32 — Wi-Fi + HTTP
+
+```powershell
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/esp32/esp32_soil_monitor
+arduino-cli upload  --fqbn esp32:esp32:esp32 -p COM4 firmware/esp32/esp32_soil_monitor
+arduino-cli monitor -p COM4 -c baudrate=115200
+```
+
+### Arduino Uno — USB serial
+
+```powershell
+arduino-cli compile --fqbn arduino:avr:uno firmware/arduino/soil_moisture_demo
+arduino-cli upload  --fqbn arduino:avr:uno -p COM5 firmware/arduino/soil_moisture_demo
+arduino-cli monitor -p COM5 -c baudrate=9600
+```
+
+### ESP32 — read-only ADC probe (diagnostic)
+
+Not product firmware: it prints the chip model and every ADC-capable pin so you
+can tell an unconnected pin from a mis-wired one. Use it when raw values are
+stuck at `0` or never react, then re-flash `esp32_soil_monitor`.
+
+```powershell
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/esp32/adc_probe
+arduino-cli upload  --fqbn esp32:esp32:esp32 -p COM4 firmware/esp32/adc_probe
+arduino-cli monitor -p COM4 -c baudrate=115200
+```
+
+### Notes
+
+- Replace `COM4`/`COM5` with the port from `arduino-cli board list`.
+- Close the Serial Monitor (and the backend, if it owns that port in serial mode)
+  before uploading.
+- The Arduino CLI commands above are equivalent to opening the `.ino` in the
+  Arduino IDE, selecting the board and port, and pressing *Upload*.
+- `arduino-cli compile --fqbn <fqbn> --warnings all <sketch dir>` gives the full
+  compiler output if a build fails.
+
 ## Sensor Data Format
 
 All readings follow a consistent format regardless of source:
