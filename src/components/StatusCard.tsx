@@ -7,14 +7,18 @@ interface StatusCardProps {
 
 export default function StatusCard({ label, value, icon, active }: StatusCardProps) {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-      <div className="flex items-center gap-2 mb-2">
-        <div className={`p-1.5 rounded-lg ${active ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-50 text-slate-400'}`}>
+    <div className="tile p-3.5">
+      <div className="mb-2.5 flex items-center gap-2.5">
+        <span
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+            active ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100/80 text-slate-400'
+          }`}
+        >
           {icon}
-        </div>
-        <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">{label}</span>
+        </span>
+        <span className="text-[11px] font-medium text-slate-500">{label}</span>
       </div>
-      <p className={`text-sm font-semibold ${active ? 'text-slate-800' : 'text-slate-600'}`}>
+      <p className={`text-sm font-semibold leading-tight tabular-nums ${active ? 'text-slate-800' : 'text-slate-600'}`}>
         {value}
       </p>
     </div>
