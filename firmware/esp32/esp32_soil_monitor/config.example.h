@@ -25,7 +25,7 @@
 // ─── Backend ────────────────────────────────────────────────────────────────
 // Laptop's LAN IPv4 address (ipconfig) plus the backend port. No trailing
 // slash. Re-check this whenever the laptop rejoins the hotspot.
-#define API_BASE_URL "http://10.208.152.40:3001"
+#define API_BASE_URL "http://192.168.1.50:3001"
 #define API_PATH     "/api/esp32/data"
 
 // ─── Sensor ─────────────────────────────────────────────────────────────────

@@ -112,7 +112,7 @@ Then edit `config.h`:
 #define WIFI_SSID     "YOUR_HOTSPOT_NAME"
 #define WIFI_PASSWORD "YOUR_HOTSPOT_PASSWORD"
 
-#define API_BASE_URL "http://10.208.152.40:3001"
+#define API_BASE_URL "http://192.168.1.50:3001"
 #define API_PATH     "/api/esp32/data"
 
 #define SENSOR_PIN       34
@@ -316,11 +316,11 @@ button while the "Connecting…" dots appear, then release.
 [BOOT] Zabo Farming ESP32 Soil Monitor
 [CONFIG] Sensor: GPIO34 | ADC: 12-bit | Interval: 1000 ms
 [CONFIG] Calibration: dry=3000 wet=1200
-[API] Target: http://10.208.152.40:3001/api/esp32/data
+[API] Target: http://192.168.1.50:3001/api/esp32/data
 [API] Backend must be in "esp32" mode (POST /api/mode {"mode":"esp32"})
 [WIFI] Connecting to "MyHotspot".....
 [WIFI] Connected
-[WIFI] IP: 10.208.152.83
+[WIFI] IP: 192.168.1.83
 [SENSOR] GPIO34 | Raw: 2871 | Moisture: 3.8%
 [HTTP] POST /api/esp32/data
 [HTTP] Status: 200
