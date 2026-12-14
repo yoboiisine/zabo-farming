@@ -49,7 +49,7 @@ export default function MoistureGauge({ value, isActive }: MoistureGaugeProps) {
       {/* Center text */}
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span 
-          className="text-4xl font-bold tracking-tight transition-colors duration-500"
+          className="text-4xl font-bold tracking-tight transition-colors duration-150"
           style={{ color: isActive ? color.text : '#94a3b8' }}
         >
           {isActive ? Math.round(value) : '—'}

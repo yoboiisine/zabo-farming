@@ -65,7 +65,7 @@
 
 @layer components {
   .gauge-ring {
-    transition: stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: stroke-dashoffset 0.12s ease-out;
   }
 
   .fade-in {
