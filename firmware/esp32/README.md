@@ -115,7 +115,7 @@ Then edit `config.h`:
 #define API_BASE_URL "https://zabo-farming-backend.onrender.com"
 #define API_PATH     "/api/esp32/data"
 #define ESP32_DEVICE_TOKEN "same value as ESP32_TOKEN on the backend"
-#define API_CA_CERT /* ISRG Root X1 PEM - see config.example.h */
+#define API_CA_CERT /* Render's WE1 + GlobalSign R4 PEM chain - see config.example.h */
 
 #define SENSOR_PIN       34
 #define SENSOR_PIN_NAME  "GPIO34"
@@ -417,7 +417,11 @@ The ingestion endpoint is protected by a device token: the backend requires
 `ESP32_TOKEN` (set in Render) and the firmware sends it as the
 `X-Device-Token` header from `ESP32_DEVICE_TOKEN` in `config.h`. Use a long
 random token and never commit it. For the deployed HTTPS backend the sketch
-verifies the certificate with the ISRG Root X1 root CA (`API_CA_CERT` in
-`config.h`) via `WiFiClientSecure::setCACert()` — never `setInsecure()`.
+verifies the certificate with the CA chain in `API_CA_CERT` (`config.h`) via
+`WiFiClientSecure::setCACert()` — never `setInsecure()`. Render currently
+serves a Google Trust Services "WE1" chain anchored at GlobalSign ECC Root
+CA - R4, so `config.example.h` ships that intermediate + root pair. If the
+error is a TLS handshake failure, re-extract the chain with
+`openssl s_client -connect <host>:443 -servername <host> -showcerts`.
 Wi-Fi credentials live only in the untracked `config.h`, and the firmware
 never prints the password or the token.

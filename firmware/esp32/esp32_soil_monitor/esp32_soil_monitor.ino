@@ -49,7 +49,7 @@
   #error "config.h must define ESP32_DEVICE_TOKEN (same value as ESP32_TOKEN on the backend)"
 #endif
 #ifndef API_CA_CERT
-  #error "config.h must define API_CA_CERT (ISRG Root X1 PEM for HTTPS backends such as Render)"
+  #error "config.h must define API_CA_CERT (PEM chain for the HTTPS backend, e.g. Render)"
 #endif
 
 // ─── Derived configuration ──────────────────────────────────────────────────
@@ -180,9 +180,10 @@ static void postReading(int raw, float moisture) {
   http.setConnectTimeout(HTTP_TIMEOUT_MS);
   http.setTimeout(HTTP_TIMEOUT_MS);
 
-  // HTTPS (deployed Render backend): verify with the ISRG Root X1 CA that
-  // signs Let's Encrypt certificates. Never fall back to setInsecure().
-  // Plain HTTP still works for the local laptop backend.
+  // HTTPS (deployed Render backend): verify with the CA chain in config.h
+  // (GlobalSign ECC Root CA - R4, via the Google Trust Services WE1
+  // intermediate). Never fall back to setInsecure(). Plain HTTP still works
+  // for the local laptop backend.
   static WiFiClientSecure secureClient;
   static WiFiClient plainClient;
   const bool useHttps = gEndpoint.startsWith("https://");
