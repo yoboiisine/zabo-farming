@@ -51,15 +51,18 @@ export default function Dashboard({ reading, readings, mode, isCollecting, conne
   const isLive = isCollecting && connected;
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
       {/* Left column - dial */}
-      <div className="lg:col-span-1">
-        <div className="card card-hero flex h-full flex-col p-6">
-          <div className="flex flex-1 items-center justify-center py-2">
+      <div className="min-w-0 lg:col-span-1">
+        <div className="card card-hero flex h-full flex-col p-5 sm:p-6">
+          {/* Between the phone and desktop layouts the card is wider than it is
+              tall, so the dial and its stats are held in a centred column
+              instead of being flung to the card's edges. */}
+          <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center py-2">
             <MoistureGauge value={reading?.moisture ?? 0} isActive={isLive} />
           </div>
 
-          <div className="mt-5 border-t border-slate-100 pt-4">
+          <div className="mx-auto mt-5 w-full max-w-md border-t border-slate-100 pt-4">
             <div className="grid grid-cols-3 divide-x divide-slate-100 text-center">
               <RangeStat label="Min" value={range ? `${range.min}%` : '—'} />
               <RangeStat label="Avg" value={range ? `${range.avg}%` : '—'} />
@@ -70,11 +73,11 @@ export default function Dashboard({ reading, readings, mode, isCollecting, conne
       </div>
 
       {/* Right column - trend + session tiles */}
-      <div className="flex flex-col gap-5 lg:col-span-2">
-        <div className="card flex-1 p-6">
-          <div className="mb-4 flex items-baseline justify-between gap-4">
-            <h3 className="text-[13px] font-semibold text-slate-800">Moisture over time</h3>
-            <span className="text-[11px] font-medium tabular-nums text-slate-500">
+      <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:col-span-2">
+        <div className="card flex-1 p-5 sm:p-6">
+          <div className="mb-4 flex items-baseline justify-between gap-3">
+            <h3 className="min-w-0 text-[13px] font-semibold text-slate-800">Moisture over time</h3>
+            <span className="shrink-0 text-[11px] font-medium tabular-nums text-slate-500">
               {readings.length} readings
             </span>
           </div>

@@ -10,8 +10,10 @@ interface ConnectionPanelProps {
   onRefreshPorts: () => void;
 }
 
+/* text-base until the desktop layout: iOS Safari zooms the page when a field
+   under 16px takes focus, and that applies to tablets too. */
 const SELECT_CLASS =
-  'w-full rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-sm text-slate-800 transition-colors focus:border-emerald-400 focus:bg-white focus:outline-none disabled:opacity-50';
+  'w-full rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-base text-slate-800 transition-colors focus:border-emerald-400 focus:bg-white focus:outline-none disabled:opacity-50 lg:text-sm';
 
 export default function ConnectionPanel({ ports, isCollecting, onConnect, onDisconnect, onRefreshPorts }: ConnectionPanelProps) {
   const [selectedPort, setSelectedPort] = useState('');
@@ -19,14 +21,16 @@ export default function ConnectionPanel({ ports, isCollecting, onConnect, onDisc
 
   return (
     <section className="card mb-5 p-5">
-      <div className="mb-4 flex items-center justify-between">
-        <h3 className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
-          <Usb size={15} className="text-slate-400" />
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h3 className="flex min-w-0 items-center gap-2 text-[13px] font-semibold text-slate-800">
+          <Usb size={15} className="shrink-0 text-slate-400" />
           Serial connection
         </h3>
+        {/* py/-my and px/-mr keep the visual size but give the button a 28px
+            touch target instead of the 17px its text alone produces. */}
         <button
           onClick={onRefreshPorts}
-          className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 transition-colors hover:text-emerald-700"
+          className="-my-1.5 -mr-2 flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium text-slate-500 transition-colors hover:text-emerald-700"
         >
           <RefreshCw size={13} />
           Refresh ports
@@ -68,19 +72,19 @@ export default function ConnectionPanel({ ports, isCollecting, onConnect, onDisc
           </select>
         </div>
 
-        <div className="flex items-end">
+        <div className="flex w-full items-end sm:w-auto">
           {!isCollecting ? (
             <button
               onClick={() => selectedPort && onConnect(selectedPort, baudRate)}
               disabled={!selectedPort}
-              className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-medium text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+              className="w-full rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm shadow-emerald-600/20 transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
             >
               Connect
             </button>
           ) : (
             <button
               onClick={onDisconnect}
-              className="rounded-lg bg-rose-600 px-5 py-2 text-sm font-medium text-white shadow-sm shadow-rose-600/20 transition-colors hover:bg-rose-700"
+              className="w-full rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm shadow-rose-600/20 transition-colors hover:bg-rose-700 sm:w-auto"
             >
               Disconnect
             </button>

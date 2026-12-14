@@ -31,10 +31,10 @@ export default function MoistureGauge({ value, isActive }: MoistureGaugeProps) {
   const ink = band.ink;
 
   return (
-    <div className="relative h-[240px] w-[240px]">
+    <div className="dial-shell relative aspect-square w-full max-w-[240px]">
       <svg
-        width={240}
-        height={240}
+        width="100%"
+        height="100%"
         viewBox="0 0 200 200"
         role="img"
         aria-label={
@@ -109,7 +109,7 @@ export default function MoistureGauge({ value, isActive }: MoistureGaugeProps) {
           {isActive ? (
             <div className="flex items-baseline gap-0.5">
               <span
-                className="text-[3.75rem] font-semibold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-300"
+                className="dial-value font-semibold leading-none tracking-[-0.04em] tabular-nums transition-colors duration-300"
                 style={{ color: ink }}
               >
                 {Math.round(clamped)}

@@ -215,20 +215,21 @@ function App() {
     <div>
       {/* Header */}
       <header className="sticky top-0 z-10 border-b border-slate-200/70 bg-white/75 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3.5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-linear-to-br from-emerald-500 to-emerald-600 text-white shadow-sm shadow-emerald-600/25 ring-1 ring-inset ring-white/20">
+        <div className="shell flex items-center justify-between gap-3 py-3 sm:py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-emerald-500 to-emerald-600 text-white shadow-sm shadow-emerald-600/25 ring-1 ring-inset ring-white/20">
               <Droplet size={17} strokeWidth={2.25} />
             </span>
-            <div className="leading-tight">
+            <div className="min-w-0 leading-tight">
               <h1 className="text-[15px] font-semibold tracking-tight text-slate-900">Soil Monitor</h1>
-              <p className="text-[11px] font-medium text-slate-500">Real-time moisture tracking</p>
+              {/* Decorative, and it wraps the header to two rows on a phone. */}
+              <p className="hidden truncate text-[11px] font-medium text-slate-500 sm:block">Real-time moisture tracking</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <div
-              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
+              className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[11px] font-semibold sm:px-3 ${
                 connected
                   ? 'border-emerald-200 bg-emerald-50/80 text-emerald-700'
                   : 'border-rose-200 bg-rose-50/80 text-rose-600'
@@ -246,7 +247,7 @@ function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-5xl px-6 py-8">
+      <main className="shell py-6 sm:py-8">
         <AnimatePresence initial={false}>
           {error && (
             <motion.div
@@ -258,9 +259,9 @@ function App() {
               transition={{ duration: prefersReduced ? 0 : 0.28, ease: easeOut }}
               className="overflow-hidden"
             >
-              <div className="mb-5 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3.5 text-sm text-rose-700">
+              <div className="mb-4 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3.5 text-sm text-rose-700 sm:mb-5">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-500" />
-                <p className="leading-relaxed">{error}</p>
+                <p className="min-w-0 leading-relaxed [overflow-wrap:anywhere]">{error}</p>
               </div>
             </motion.div>
           )}
@@ -296,9 +297,9 @@ function App() {
       </main>
 
       {/* Footer */}
-      <footer className="mx-auto max-w-5xl px-6 pb-10 pt-2">
+      <footer className="shell safe-bottom pt-2">
         <div className="border-t border-slate-200/70 pt-5 text-center">
-          <p className="text-[11px] font-medium text-slate-500">
+          <p className="text-[11px] font-medium text-slate-500 [overflow-wrap:anywhere]">
             {mode === 'esp32' && (
               <span>ESP32 endpoint: <code className="rounded-md border border-slate-200 bg-slate-100/80 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-600">POST /api/esp32/data</code> with <code className="rounded-md border border-slate-200 bg-slate-100/80 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-600">{"{ \"moisture\": 0-100 }"}</code></span>
             )}
