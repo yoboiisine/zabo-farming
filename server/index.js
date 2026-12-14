@@ -38,7 +38,9 @@ function isAllowedOrigin(origin) {
 }
 
 const corsOrigin = (origin, callback) => {
-  callback(isAllowedOrigin(origin) ? null : new Error('CORS origin not allowed'), isAllowedOrigin(origin));
+  // Disallowed origins get no CORS headers (browser blocks them) instead of
+  // an error, which would turn expected rejects into 500 responses.
+  callback(null, isAllowedOrigin(origin));
 };
 
 const app = express();
