@@ -39,6 +39,9 @@ function App() {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [serialPorts, setSerialPorts] = useState<SerialPort[]>([]);
+  // null = not known yet; hidden until we confirm the backend allows switching,
+  // so dead buttons never flash while /api/status is in flight (e.g. cold start).
+  const [isProduction, setIsProduction] = useState<boolean | null>(null);
   const maxReadings = 60; // Keep last 60 readings for chart
   const readingsRef = useRef<SensorReading[]>([]);
   const pendingReadingsRef = useRef<SensorReading[]>([]);
@@ -122,6 +125,25 @@ function App() {
     return () => window.clearInterval(id);
   }, []);
 
+  // Production deployments are ESP32-only: the backend refuses mode switches
+  // with 403, so hide the selector instead of showing dead buttons.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(apiUrl('/api/status'));
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled) setIsProduction(Boolean(data.production));
+      } catch (err) {
+        console.error('Failed to fetch deployment status:', err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Fetch serial ports
   const fetchSerialPorts = useCallback(async () => {
     try {
@@ -148,6 +170,8 @@ function App() {
         if (newMode === 'serial') {
           fetchSerialPorts();
         }
+      } else {
+        setError(data.error || 'Failed to change mode');
       }
     } catch (err) {
       setError('Failed to change mode');
@@ -267,9 +291,11 @@ function App() {
         </AnimatePresence>
 
         <motion.div variants={containerVariants} initial="hidden" animate="show">
-          <motion.div variants={itemVariants}>
-            <ModeSelector currentMode={mode} onModeChange={changeMode} disabled={!connected} />
-          </motion.div>
+          {isProduction === false && (
+            <motion.div variants={itemVariants}>
+              <ModeSelector currentMode={mode} onModeChange={changeMode} disabled={!connected} />
+            </motion.div>
+          )}
 
           {mode === 'serial' && (
             <motion.div variants={itemVariants}>
