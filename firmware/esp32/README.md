@@ -112,8 +112,10 @@ Then edit `config.h`:
 #define WIFI_SSID     "YOUR_HOTSPOT_NAME"
 #define WIFI_PASSWORD "YOUR_HOTSPOT_PASSWORD"
 
-#define API_BASE_URL "http://192.168.1.50:3001"
+#define API_BASE_URL "https://zabo-farming-backend.onrender.com"
 #define API_PATH     "/api/esp32/data"
+#define ESP32_DEVICE_TOKEN "same value as ESP32_TOKEN on the backend"
+#define API_CA_CERT /* ISRG Root X1 PEM - see config.example.h */
 
 #define SENSOR_PIN       34
 #define SENSOR_PIN_NAME  "GPIO34"
@@ -411,9 +413,11 @@ Also confirm the network profile is **Private**, not Public.
 
 ## Security
 
-This is a local-network prototype. The ingestion endpoint has **no device
-authentication** — anyone who can reach port 3001 can POST readings. Do not expose
-the backend to the internet (port forwarding, public IP, tunnel) without adding
-device authentication, rate limiting and transport security first. Wi-Fi
-credentials live only in the untracked `config.h`, and the firmware never prints
-the password.
+The ingestion endpoint is protected by a device token: the backend requires
+`ESP32_TOKEN` (set in Render) and the firmware sends it as the
+`X-Device-Token` header from `ESP32_DEVICE_TOKEN` in `config.h`. Use a long
+random token and never commit it. For the deployed HTTPS backend the sketch
+verifies the certificate with the ISRG Root X1 root CA (`API_CA_CERT` in
+`config.h`) via `WiFiClientSecure::setCACert()` — never `setInsecure()`.
+Wi-Fi credentials live only in the untracked `config.h`, and the firmware
+never prints the password or the token.

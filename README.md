@@ -72,6 +72,19 @@ The frontend is configured to proxy API and WebSocket requests to the backend.
 
 ### Production
 
+Split deployment (recommended; see `vercel.json`, `render.yaml`,
+`.env.example`):
+
+- **Vercel** serves the Vite frontend (`npm run build` → `dist/`) with
+  `VITE_API_BASE_URL` set to the Render backend URL.
+- **Render** runs the API only (`NODE_ENV=production`, `DEPLOY_MODE=esp32`,
+  `SERVE_FRONTEND=false`), listens on `$PORT`/`0.0.0.0`, exposes `/healthz`,
+  allows the Vercel origin via CORS, and requires the `ESP32_TOKEN` device
+  token (`X-Device-Token` header) on `POST /api/esp32/data`. Simulation,
+  serial and mode-switching endpoints return 403 in production.
+
+Single-process alternative:
+
 ```bash
 # Build frontend
 npm run build
