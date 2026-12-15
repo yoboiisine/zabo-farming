@@ -13,8 +13,13 @@
   • Scheduling uses millis(), not delay(), so Wi-Fi reconnection and other
     work stay responsive.
   • Wi-Fi drops are retried (throttled) without restarting the board.
-  • Every HTTP failure is reported with its status and response body; the
-    sketch never reboots or blocks because of a failed request.
+  • If the backend does not answer (Render's free tier sleeps after 15 min of
+    inactivity), the sketch keeps sending wake-up POSTs every
+    WAKE_RETRY_INTERVAL_MS and waits for the instance to boot (~1 min)
+    instead of logging connection/read-timeout (-11) errors. When the
+    backend answers again, normal readings resume automatically.
+  • HTTP error responses (4xx/5xx) are reported with their status and body;
+    the sketch never reboots because of a failed request.
 
   The backend must be in "esp32" mode before it will accept readings
   (POST /api/mode {"mode":"esp32"}, or pick ESP32 in the dashboard).
@@ -52,6 +57,16 @@
   #error "config.h must define API_CA_CERT (PEM chain for the HTTPS backend, e.g. Render)"
 #endif
 
+// ─── Wake-up defaults (override in config.h if needed) ──────────────────────
+// WAKE_TIMEOUT_MS: connect/read timeout for each wake-up POST.
+// WAKE_RETRY_INTERVAL_MS: minimum wait between wake-up attempts.
+#ifndef WAKE_TIMEOUT_MS
+  #define WAKE_TIMEOUT_MS 8000
+#endif
+#ifndef WAKE_RETRY_INTERVAL_MS
+  #define WAKE_RETRY_INTERVAL_MS 5000
+#endif
+
 // ─── Derived configuration ──────────────────────────────────────────────────
 static String buildEndpoint() {
   String base = API_BASE_URL;
@@ -68,6 +83,9 @@ static unsigned long gLastSampleMs      = 0;
 static unsigned long gLastWifiAttemptMs = 0;
 static bool          gWifiWasConnected  = false;
 static bool          gCalibrationWarned = false;
+static bool          gBackendAwake      = true;
+static unsigned long gLastWakeAttemptMs = 0;
+static unsigned int  gWakeAttempts      = 0;
 
 // ─── Calibration ────────────────────────────────────────────────────────────
 // One formula covers both sensor directions:
@@ -165,20 +183,19 @@ static void maintainWifi() {
 }
 
 // ─── HTTP ───────────────────────────────────────────────────────────────────
-static void postReading(int raw, float moisture) {
-  if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("[HTTP] Skipped: Wi-Fi not connected");
-    return;
-  }
-
+// Sends one JSON reading. Returns the HTTP status (>0) or a negative HTTPClient
+// error code when the request did not complete. With `quiet` true nothing is
+// logged (wake-up attempts while the backend is booting). Transport failures
+// are handled in loop(), so no raw -11 read-timeout text is printed.
+static int postReading(int raw, float moisture, unsigned long timeoutMs, bool quiet) {
   char payload[160];
   snprintf(payload, sizeof(payload),
            "{\"moisture\":%.1f,\"raw\":%d,\"sensorPin\":\"%s\"}",
            moisture, raw, SENSOR_PIN_NAME);
 
   HTTPClient http;
-  http.setConnectTimeout(HTTP_TIMEOUT_MS);
-  http.setTimeout(HTTP_TIMEOUT_MS);
+  http.setConnectTimeout(timeoutMs);
+  http.setTimeout(timeoutMs);
 
   // HTTPS (deployed Render backend): verify with the CA chain in config.h
   // (GlobalSign ECC Root CA - R4, via the Google Trust Services WE1
@@ -195,17 +212,18 @@ static void postReading(int raw, float moisture) {
     began = http.begin(plainClient, gEndpoint);
   }
   if (!began) {
-    Serial.println("[HTTP] begin() failed - check API_BASE_URL / API_PATH");
-    return;
+    if (!quiet) {
+      Serial.println("[HTTP] begin() failed - check API_BASE_URL / API_PATH");
+    }
+    return -1;
   }
 
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Token", ESP32_DEVICE_TOKEN);
 
-  Serial.println("[HTTP] POST /api/esp32/data");
   const int status = http.POST((uint8_t *)payload, strlen(payload));
 
-  if (status > 0) {
+  if (status > 0 && !quiet) {
     Serial.printf("[HTTP] Status: %d\n", status);
 
     String body = http.getString();
@@ -233,13 +251,10 @@ static void postReading(int raw, float moisture) {
     } else if (status >= 500) {
       Serial.println("[HTTP] Backend error - check the server console");
     }
-  } else {
-    Serial.printf("[HTTP] Transport error: %s (%d)\n",
-                  http.errorToString(status).c_str(), status);
-    Serial.println("[HTTP] Check Wi-Fi, the laptop IP, and the firewall");
   }
 
   http.end();
+  return status;
 }
 
 // ─── Arduino entry points ───────────────────────────────────────────────────
@@ -274,13 +289,11 @@ void setup() {
 void loop() {
   maintainWifi();
 
-  const unsigned long now = millis();
-  if (now - gLastSampleMs < READ_INTERVAL_MS) {
+  // Without Wi-Fi there is nothing to send; maintainWifi() already reports
+  // transitions and retries, so stay quiet here instead of logging per POST.
+  if (WiFi.status() != WL_CONNECTED) {
     return;
   }
-  gLastSampleMs = now;
-
-  const int raw = readAveragedRaw();
 
   if (!calibrationIsValid()) {
     if (!gCalibrationWarned) {
@@ -290,9 +303,49 @@ void loop() {
     return;
   }
 
+  const unsigned long now = millis();
+
+  if (!gBackendAwake) {
+    // Render's free tier spins down after 15 min without traffic and boots on
+    // the next inbound request (~1 min). Each POST below is that wake-up
+    // request; retry quietly until the backend answers instead of surfacing
+    // connection / read-timeout (-11) errors.
+    if (now - gLastWakeAttemptMs < WAKE_RETRY_INTERVAL_MS) {
+      return;
+    }
+    gLastWakeAttemptMs = now;
+    gWakeAttempts++;
+
+    const int raw = readAveragedRaw();
+    const float moisture = rawToMoisturePercent(raw);
+    Serial.printf("[WAKE] Wake-up POST /api/esp32/data (attempt %u)...\n", gWakeAttempts);
+    const int status = postReading(raw, moisture, WAKE_TIMEOUT_MS, true);
+    if (status > 0 && status < 500) {
+      gBackendAwake = true;
+      Serial.printf("[WAKE] Backend is awake (HTTP %d) - resuming normal readings\n", status);
+      gLastSampleMs = millis();
+    } else if (gWakeAttempts == 12) {
+      Serial.println("[WAKE] Still waiting for the backend. If this persists, check API_BASE_URL, Wi-Fi and the CA chain.");
+    }
+    return;
+  }
+
+  if (now - gLastSampleMs < READ_INTERVAL_MS) {
+    return;
+  }
+  gLastSampleMs = now;
+
+  const int raw = readAveragedRaw();
   const float moisture = rawToMoisturePercent(raw);
   Serial.printf("[SENSOR] %s | Raw: %d | Moisture: %.1f%%\n",
                 SENSOR_PIN_NAME, raw, moisture);
 
-  postReading(raw, moisture);
+  Serial.println("[HTTP] POST /api/esp32/data");
+  const int status = postReading(raw, moisture, HTTP_TIMEOUT_MS, false);
+  if (status <= 0 || status >= 500) {
+    gBackendAwake = false;
+    gWakeAttempts = 0;
+    gLastWakeAttemptMs = millis();
+    Serial.println("[WAKE] Backend unavailable - sending wake-up POSTs and waiting for it to come up...");
+  }
 }
