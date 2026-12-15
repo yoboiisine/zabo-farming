@@ -92,6 +92,8 @@
 #define SAMPLE_COUNT            8     // ADC samples averaged per reading
 #define SAMPLE_GAP_US           200   // settle time between ADC samples (µs)
 #define HTTP_TIMEOUT_MS         3000  // per-request connect/read timeout
+#define WAKE_TIMEOUT_MS         8000  // connect/read timeout for wake-up POSTs
+#define WAKE_RETRY_INTERVAL_MS  5000  // delay between wake-up attempts while the server boots
 #define WIFI_RETRY_INTERVAL_MS  5000  // throttled Wi-Fi reconnect attempts
 
 #endif  // ZABO_CONFIG_H

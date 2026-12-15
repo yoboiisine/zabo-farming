@@ -134,6 +134,8 @@ Then edit `config.h`:
 | `SAMPLE_COUNT` | `8` | ADC samples averaged per reading |
 | `SAMPLE_GAP_US` | `200` | Settle time between ADC samples |
 | `HTTP_TIMEOUT_MS` | `3000` | Connect/read timeout per request |
+| `WAKE_TIMEOUT_MS` | `8000` | Connect/read timeout for wake-up POSTs while a sleeping backend boots (optional; defaults in the sketch) |
+| `WAKE_RETRY_INTERVAL_MS` | `5000` | Delay between wake-up POST attempts (optional; defaults in the sketch) |
 | `WIFI_RETRY_INTERVAL_MS` | `5000` | Minimum delay between reconnect attempts |
 | `WIFI_CONNECT_TIMEOUT_MS` | `15000` | Boot-time wait before falling back to background retries |
 
@@ -352,18 +354,43 @@ arduino-cli core install esp32:esp32
 One `[SENSOR]` line per `READ_INTERVAL_MS` (default once per second); no other
 periodic output, so the monitor stays readable.
 
+### Sleeping backend (Render free tier)
+
+Render's free tier spins down after 15 minutes without traffic and boots on
+the next inbound request (~1 min). If a reading gets no response, the sketch
+does not print a transport/`-11` error — the POST itself wakes the instance,
+and the sketch keeps sending wake-up POSTs until it answers, then resumes:
+
+```text
+[SENSOR] GPIO34 | Raw: 2871 | Moisture: 3.8%
+[HTTP] POST /api/esp32/data
+[WAKE] Backend unavailable - sending wake-up POSTs and waiting for it to come up...
+[WAKE] Wake-up POST /api/esp32/data (attempt 1)...
+[WAKE] Wake-up POST /api/esp32/data (attempt 2)...
+...
+[WAKE] Backend is awake (HTTP 200) - resuming normal readings
+[SENSOR] GPIO34 | Raw: 2870 | Moisture: 3.9%
+[HTTP] POST /api/esp32/data
+[HTTP] Status: 200
+[HTTP] Response: {"success":true}
+[HTTP] Reading accepted
+```
+
+Each wake attempt uses `WAKE_TIMEOUT_MS` and is spaced `WAKE_RETRY_INTERVAL_MS`
+apart (defaults 8 s / 5 s). The dashboard reconnects on its own while this
+happens.
+
 ## 17. Troubleshooting
 
 | Symptom | Likely cause / fix |
 |---|---|
-| `[WIFI] Disconnected` repeats, `[HTTP] Skipped: Wi-Fi not connected` | Wrong SSID/password, 5 GHz-only hotspot, or out of range. Credentials are case-sensitive; the ESP32 cannot use WPA3-only networks in some core versions. |
-| Serial shows transport errors after the laptop reconnects | Laptop IP changed. Run `ipconfig`, update `API_BASE_URL`, re-flash. |
+| `[WIFI] Disconnected` repeats | Wrong SSID/password, 5 GHz-only hotspot, or out of range. Credentials are case-sensitive; the ESP32 cannot use WPA3-only networks in some core versions. |
+| `[WAKE] ...` lines repeat for more than ~1 minute, then the hint about `API_BASE_URL`/CA chain | Backend unreachable: wrong IP/host, server not running, Windows Firewall blocking port 3001, or the CA chain no longer matches the host. |
+| Serial shows `[WAKE]` retries after the laptop reconnects | Laptop IP changed. Run `ipconfig`, update `API_BASE_URL`, re-flash. |
 | `[HTTP] Status: 400` + `Not in ESP32 mode` | Backend still in simulation/serial mode. Select **ESP32** in the dashboard or `POST /api/mode`. |
 | `[HTTP] Status: 400` + other body | Payload rejected (moisture missing/out of range). Check calibration values and that `READ_INTERVAL_MS` is not `0`. |
 | `[HTTP] Status: 404` | Path mismatch. `API_PATH` must be `/api/esp32/data`; no double slash in `API_BASE_URL`. |
 | `[HTTP] Status: 500` | Backend exception — check the `npm run server` console. |
-| `[HTTP] Transport error: connection refused` | Backend not running, wrong port, or wrong IP. `npm run server` starts port 3001. |
-| `[HTTP] Transport error: ... timed out` | Windows Firewall is blocking inbound 3001, or the phone hotspot isolates clients. |
 | Dashboard shows no data although HTTP 200 appears | Dashboard connected to a different backend/mode, or you are looking at a cached page; reload and check `GET /api/status`. |
 | Wi-Fi drops are re-attempted but never succeed until reboot | Hotspot client limit / isolation. Disable **AP isolation** on the hotspot, reconnect the laptop. |
 | Raw value stuck at `0`, `4095`, or jumps wildly | Sensor powered incorrectly, AO floating, or voltage divider missing. Measure AO with a multimeter; check the GND connection is shared. |
