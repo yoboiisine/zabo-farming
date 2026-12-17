@@ -10,7 +10,7 @@ interface DashboardProps {
   readings: SensorReading[];
   mode: OperatingMode;
   isCollecting: boolean;
-  connected: boolean;
+  deviceLive: boolean;
 }
 
 function getModeLabel(mode: OperatingMode): string {
@@ -46,9 +46,11 @@ function RangeStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function Dashboard({ reading, readings, mode, isCollecting, connected }: DashboardProps) {
+export default function Dashboard({ reading, readings, mode, isCollecting, deviceLive }: DashboardProps) {
   const range = getWindowRange(readings);
-  const isLive = isCollecting && connected;
+  // Only animate the gauge as "live" while the device is actually reporting;
+  // isCollecting alone stays true for the whole esp32 mode.
+  const isLive = isCollecting && deviceLive;
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
@@ -100,9 +102,9 @@ export default function Dashboard({ reading, readings, mode, isCollecting, conne
           />
           <StatusCard
             label="Status"
-            value={isCollecting ? 'Collecting' : 'Idle'}
+            value={deviceLive ? 'Collecting' : 'Idle'}
             icon={<Activity size={15} strokeWidth={2} />}
-            active={isCollecting}
+            active={deviceLive}
           />
           <StatusCard
             label="Last updated"

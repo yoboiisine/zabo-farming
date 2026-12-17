@@ -21,6 +21,12 @@ export interface SensorReading {
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
 
+// The ESP32 posts every READ_INTERVAL_MS (250-1000 ms). A gap longer than this
+// means the device stopped reporting; the backend keeps isCollecting = true
+// for the whole esp32 mode, so freshness of the readings is the only reliable
+// liveness signal. 10 s tolerates brief Wi-Fi/network stalls.
+const DEVICE_STALE_MS = 10000;
+
 export interface SerialPort {
   path: string;
   manufacturer: string;
@@ -37,6 +43,11 @@ function App() {
   const [latestReading, setLatestReading] = useState<SensorReading | null>(null);
   const [readings, setReadings] = useState<SensorReading[]>([]);
   const [connected, setConnected] = useState(false);
+  // Client-side arrival time of the last reading received over the socket. Not
+  // taken from reading.timestamp, which comes from the server clock and would
+  // break if the viewer's clock is skewed.
+  const [lastReadingAt, setLastReadingAt] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [serialPorts, setSerialPorts] = useState<SerialPort[]>([]);
   // null = not known yet; hidden until we confirm the backend allows switching,
@@ -113,6 +124,7 @@ function App() {
       if (pending.length === 0) return;
       pendingReadingsRef.current = [];
       setLatestReading(pending[pending.length - 1]);
+      setLastReadingAt(Date.now());
       setReadings(prev => {
         const combined = prev.concat(pending);
         const next = combined.length > maxReadings
@@ -123,6 +135,19 @@ function App() {
       });
     }, FLUSH_INTERVAL_MS);
     return () => window.clearInterval(id);
+  }, []);
+
+  // Tick once a second so the liveness badge expires on its own when readings
+  // stop arriving, even if no further socket events occur. Background tabs
+  // throttle timers, so also re-check when the tab becomes visible again.
+  useEffect(() => {
+    const tick = () => setNowMs(Date.now());
+    const id = window.setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
   }, []);
 
   // Production deployments are ESP32-only: the backend refuses mode switches
@@ -235,6 +260,11 @@ function App() {
     }
   };
 
+  // Device liveness is freshness of readings, not the socket: the backend
+  // reports isCollecting = true for the whole esp32 mode, even with no device.
+  const deviceLive =
+    connected && lastReadingAt !== null && nowMs - lastReadingAt < DEVICE_STALE_MS;
+
   return (
     <div>
       {/* Header */}
@@ -254,17 +284,30 @@ function App() {
           <div className="flex shrink-0 items-center gap-3">
             <div
               className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[11px] font-semibold sm:px-3 ${
-                connected
+                deviceLive
                   ? 'border-emerald-200 bg-emerald-50/80 text-emerald-700'
-                  : 'border-rose-200 bg-rose-50/80 text-rose-600'
+                  : connected
+                    ? 'border-amber-200 bg-amber-50/80 text-amber-700'
+                    : 'border-rose-200 bg-rose-50/80 text-rose-600'
               }`}
+              title={
+                deviceLive
+                  ? 'The device is sending readings'
+                  : connected
+                    ? 'The server is reachable but no readings are arriving'
+                    : 'The server is unreachable'
+              }
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  connected ? 'live-dot bg-emerald-500' : 'bg-rose-400'
+                  deviceLive
+                    ? 'live-dot bg-emerald-500'
+                    : connected
+                      ? 'bg-amber-400'
+                      : 'bg-rose-400'
                 }`}
               />
-              {connected ? 'Connected' : 'Disconnected'}
+              {deviceLive ? 'Connected' : connected ? 'Waiting for device' : 'Disconnected'}
             </div>
           </div>
         </div>
@@ -316,7 +359,7 @@ function App() {
               readings={readings}
               mode={mode}
               isCollecting={isCollecting}
-              connected={connected}
+              deviceLive={deviceLive}
             />
           </motion.div>
         </motion.div>
